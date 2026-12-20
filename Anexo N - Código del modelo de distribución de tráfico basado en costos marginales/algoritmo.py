@@ -37,7 +37,8 @@ UTILIZACION_MAXIMA_PRINCIPAL = 0.80
 TOLERANCIA_NUMERICA_PPS = 1e-7
 CANTIDAD_PUNTOS_GRAFICA = 500
 DIRECTORIO_RESULTADOS = Path("resultados_costos_marginales")
-FACTOR_K=10**3
+FACTOR_K=1000
+UNIDAD_NOMBRE = "Gbps" if FACTOR_K == 1000 else "Mbps"
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,7 @@ class Prueba:
 # Los retardos se encuentran en milisegundos. Por ejemplo, 0.25 ms = 250 us.
 # SL1 y SL3 pertenecen a Policy-1 y atienden la misma clase de tráfico.
 PE1_PE3_BASE = Prueba(
-    nombre="PE1_a_PE3_compartido_40Mbps",
+    nombre=f"PE1_a_PE3_compartido_40{UNIDAD_NOMBRE}",
     tasa_inicial_kpps=1.0/BITS_PROMEDIO_PAQUETE,
     enlaces={
         "PE1-P1": Enlace("PE1-P1", 40.0*FACTOR_K, 0.25),
@@ -88,7 +89,7 @@ PE1_PE3_BASE = Prueba(
 
 PE1_PE3_ALTERNATIVO = replace(
     PE1_PE3_BASE,
-    nombre="PE1_a_PE3_compartido_100Mbps",
+    nombre=f"PE1_a_PE3_compartido_100{UNIDAD_NOMBRE}",
     enlaces={
         **PE1_PE3_BASE.enlaces,
         "P3-PE3": Enlace("P3-PE3", 100.0*FACTOR_K, 0.35),
@@ -537,33 +538,37 @@ def graficar(resultados: pd.DataFrame, prueba: Prueba) -> None:
 def imprimir_resumen(prueba: Prueba) -> None:
     numerico = umbral_marginal_numerico_pps(prueba)
     operativo, causa = umbral_incorporacion_operativo_pps(prueba)
+    maximo = capacidad_maxima_pps(prueba)
+
+    divisor = 1000.0 if FACTOR_K == 1000 else 1.0
+    unidad = "Gbit/s" if FACTOR_K == 1000 else "Mbit/s"
+
     print(f"\n{prueba.nombre}")
+
     if numerico is None:
         print("  Umbral marginal numérico: no se alcanza.")
     else:
-        print(f"  Umbral marginal numérico: {pps_a_mbps(numerico):.6f} Mbit/s.")
+        print(f"  Umbral marginal numérico: {pps_a_mbps(numerico) / divisor:.6f} {unidad}.")
+
     if operativo is None:
         print(f"  SL3 no se incorpora: {causa}.")
     else:
         print(
-            f"  Incorporación operativa de SL3: {pps_a_mbps(operativo):.6f} "
-            f"Mbit/s ({causa})."
+            f"  Incorporación operativa de SL3: "
+            f"{pps_a_mbps(operativo) / divisor:.6f} {unidad} ({causa})."
         )
-    print(
-        f"  Demanda máxima admisible: "
-        f"{pps_a_mbps(capacidad_maxima_pps(prueba)):.6f} Mbit/s."
-    )
 
+    print(f"  Demanda máxima admisible: {pps_a_mbps(maximo) / divisor:.6f} {unidad}.")
 
 def main() -> None:
-    print(f"Bits por paquete: {BITS_PROMEDIO_PAQUETE}")
+  
     for nombre, ruta in PE1_PE3_BASE.rutas.items():
         retardos = [
         (enlace, PE1_PE3_BASE.enlaces[enlace].retardo_ms)
         for enlace in ruta
     ]
     total_ms = sum(retardo for _, retardo in retardos)
-    print(f"{nombre}: {retardos} | total = {total_ms:.3f} ms")
+
 
     DIRECTORIO_RESULTADOS.mkdir(parents=True, exist_ok=True)
     for prueba in PRUEBAS:
